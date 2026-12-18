@@ -1,0 +1,26 @@
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "psp-release",
+      "displayName": "PSP Release",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build/psp-release",
+      "toolchainFile": "${sourceDir}/CMake/psp_toolchain.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      },
+      "environment": {
+        "PSPDEV": "/usr/local/pspdev",
+        "PATH": "/usr/local/pspdev/bin:$penv{PATH}"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "psp-release",
+      "configurePreset": "psp-release",
+      "configuration": "Release"
+    }
+  ]
+}
