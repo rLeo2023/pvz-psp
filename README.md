@@ -15,6 +15,20 @@ Native port of **Plants vs. Zombies (Steam GOTY)** for **Sony PSP** (PSP-1000 / 
 - **Automatic 64 MB support (`MEMSIZE=1` + PRX):** unlocks ~52 MB of user RAM on PSP-2000/3000/Go/Street while safely running within 24 MB on PSP-1000.
 - **PSP-adapted 16:9 UI:** native widescreen layout with scaled seed bank and level progress meter for the handheld screen.
 
+### Controls
+
+| Button | In Gameplay (Board) | In Menus / Dialogs |
+|---|---|---|
+| **Analog Stick** | Free cursor movement | Free cursor movement |
+| **D-Pad** | Snap cursor tile by tile on the lawn | Snap between buttons / on-screen keyboard |
+| **Cross (`×`)** | Plant / collect / click | Select / confirm |
+| **Circle (`○`)** | Toggle Shovel (right-click in mini-games without shovel) | Right-click / cancel |
+| **Square (`□`)** | Collect all sun & coins on screen | Right-click |
+| **Triangle (`△`)** | Toggle 2× Fast Forward | Back / Escape |
+| **L / R** | Previous / next ready seed packet | — |
+| **START** | Pause menu | Confirm / *"Let's Rock!"* in Seed Chooser |
+| **SELECT** | Tab | Tab |
+
 ### PSP Installation
 
 1. Go to **[HenryJk/PvZWidescreen](https://github.com/HenryJk/PvZWidescreen)** → **Releases** and download the **Source code** (`Source code (zip)`) — **required** (not optional) for proper 16:9 backgrounds, menus, and UI alignment on PSP.
@@ -69,6 +83,20 @@ Port nativo de **Plants vs. Zombies (Steam GOTY)** para **Sony PSP** (PSP-1000 /
 - **Audio y música por hardware (Media Engine):** efectos de sonido mezclados en hilo dedicado y música `.mp3` streameada directamente desde la Memory Stick usando `sceMp3` (0 bytes de heap para canciones, seguro para PSP Fat 1000 de 24 MB).
 - **Soporte 64 MB automático (`MEMSIZE=1` + PRX):** desbloquea ~52 MB de RAM útil en PSP-2000/3000/Go/Street y corre de forma segura en los 24 MB estándar de PSP-1000.
 - **Interfaz 16:9 adaptada a PSP:** diseño panorámico nativo con selector de semillas y barra de progreso escalados para pantalla portátil.
+
+### Controles
+
+| Botón | En partida (Tablero) | En menús / Diálogos |
+|---|---|---|
+| **Stick analógico** | Movimiento libre del cursor | Movimiento libre del cursor |
+| **Cruceta (D-Pad)** | Moverse casilla por casilla en el jardín | Saltar entre botones / teclado en pantalla |
+| **Cruz (`×`)** | Plantar / recoger / clic izquierdo | Seleccionar / aceptar |
+| **Círculo (`○`)** | Sacar o guardar la pala (clic derecho si no hay pala) | Clic derecho / cancelar |
+| **Cuadrado (`□`)** | Recoger todos los soles y monedas en pantalla | Clic derecho |
+| **Triángulo (`△`)** | Activar / desactivar velocidad ×2 | Volver / Escape |
+| **L / R** | Semilla disponible anterior / siguiente | — |
+| **START** | Menú de pausa | Aceptar / *"Let's Rock!"* al elegir semillas |
+| **SELECT** | Tab | Tab |
 
 ### Instalación en PSP
 
