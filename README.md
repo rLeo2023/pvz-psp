@@ -1,40 +1,52 @@
 # Plants vs. Zombies — Sony PSP Port (`pvz-psp`)
 
-**[English](#english) | [Español](#español)**
+[**English**](#english) **| [Español](#español)**
 
 ## English
 
-Native port of **Plants vs. Zombies (Steam GOTY)** for **Sony PSP** (PSP-1000 / 2000 / 3000 / Go / Street). This project is a fork of **[OptiJuegos/pvz-ps2-wii](https://github.com/OptiJuegos/pvz-ps2-wii)**, built on top of the `re-plants-vs-zombies` decompilation and its console ports.
+Native port of **Plants vs. Zombies (Steam GOTY)** for **Sony PSP** (PSP-1000 / 2000 / 3000 / Go / Street). This project is a fork of [**OptiJuegos/pvz-ps2-wii**](https://github.com/OptiJuegos/pvz-ps2-wii), built on top of the `re-plants-vs-zombies` decompilation and its console ports.
 
 > **Legal notice:** This repository contains source code only. It does not include `main.pak`, graphics, audio, or any copyrighted PopCap Games / Electronic Arts assets. You need your own legal copy of **Plants vs. Zombies: Game of the Year Edition** on PC (Steam).
 
 ### Key Features
 
-- **Hardware rendering (PSP GU):** 8-bit indexed textures (`T8`) and a 2 MB VRAM LRU cache optimized for multi-piece textures.
-- **Hardware audio & music (Media Engine):** dedicated audio mixer thread plus direct Memory Stick `.mp3` streaming via `sceMp3` (0 bytes of heap RAM used for music tracks — safe for 24 MB PSP-1000 Fat models).
-- **Automatic 64 MB support (`MEMSIZE=1` + PRX):** unlocks ~52 MB of user RAM on PSP-2000/3000/Go/Street while safely running within 24 MB on PSP-1000.
-- **PSP-adapted 16:9 UI:** native widescreen layout with scaled seed bank and level progress meter for the handheld screen.
+* **Hardware rendering (PSP GU):** 8-bit indexed textures (`T8`) and a 2 MB VRAM LRU cache optimized for multi-piece textures.
+
+* **Hardware audio & music (Media Engine):** dedicated audio mixer thread plus direct Memory Stick `.mp3` streaming via `sceMp3` (0 bytes of heap RAM used for music tracks — safe for 24 MB PSP-1000 Fat models).
+
+* **Automatic 64 MB support (`MEMSIZE=1` + PRX):** unlocks \~52 MB of user RAM on PSP-2000/3000/Go/Street while safely running within 24 MB on PSP-1000.
+
+* **PSP-adapted 16:9 UI:** native widescreen layout with scaled seed bank and level progress meter for the handheld screen.
 
 ### Controls
 
-| Button | In Gameplay (Board) | In Menus / Dialogs |
-|---|---|---|
-| **Analog Stick** | Free cursor movement | Free cursor movement |
-| **D-Pad** | Snap cursor tile by tile on the lawn | Snap between buttons / on-screen keyboard |
-| **Cross (`×`)** | Plant / collect / click | Select / confirm |
-| **Circle (`○`)** | Toggle Shovel (right-click in mini-games without shovel) | Right-click / cancel |
-| **Square (`□`)** | Collect all sun & coins on screen | Right-click |
-| **Triangle (`△`)** | Toggle 2× Fast Forward | Back / Escape |
-| **L / R** | Previous / next ready seed packet | — |
-| **START** | Pause menu | Confirm / *"Let's Rock!"* in Seed Chooser |
-| **SELECT** | Tab | Tab |
+| Button | In Gameplay (Board) | In Menus / Dialogs | 
+| ----- | ----- | ----- | 
+| **Analog Stick** | Free cursor movement | Free cursor movement | 
+| **D-Pad** | Snap cursor tile by tile on the lawn | Snap between buttons / on-screen keyboard | 
+| **Cross (`×`)** | Plant / collect / click | Select / confirm | 
+| **Circle (`○`)** | Toggle Shovel (right-click in mini-games without shovel) | Right-click / cancel | 
+| **Square (`□`)** | Collect all sun & coins on screen | Right-click | 
+| **Triangle (`△`)** | Toggle 2× Fast Forward | Back / Escape | 
+| **L / R** | Previous / next ready seed packet | — | 
+| **START** | Pause menu | Confirm / *"Let's Rock!"* in Seed Chooser | 
+| **SELECT** | Tab | Tab | 
 
-### PSP Installation
+### PSP Installation (One-Click Windows Generator)
 
-1. Go to **[HenryJk/PvZWidescreen](https://github.com/HenryJk/PvZWidescreen)** → **Releases** and download the **Source code** (`Source code (zip)`) — **required** (not optional) for proper 16:9 backgrounds, menus, and UI alignment on PSP.
-2. Convert your legal PC Steam GOTY `main.pak` using **`PvZ_PSP_PakConverter`**, pointing the widescreen option to the `resources/` folder inside the extracted `PvZWidescreen` source code (converts textures to 8-bit T8, merges 16:9 art, optimizes SFX, and extracts the soundtrack to `sounds/*.mp3`).
-3. Copy the generated files to `ms0:/PSP/GAME/PvZpsp/` on your Memory Stick:
-   ```text
+1. Download **`PvZ_PSP_Generator_Win64.7z`** from the [Releases](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FrLeo2023%2Fpvz-psp%2Freleases) page and extract the entire folder.
+
+   * It already includes `PvZ_PSP_Converter.exe`, `EBOOT.PBP`, and `ffmpeg.exe` (with `libopenmpt`) — **no Python or manual FFmpeg setup required**.
+
+2. Run **`PvZ_PSP_Converter.exe`**:
+
+   * It automatically detects your Steam GOTY `main.pak` (or lets you drag and drop it).
+
+   * Click **Convert for PSP**: on first run it automatically downloads the required 16:9 artwork from [**HenryJk/PvZWidescreen**](https://github.com/HenryJk/PvZWidescreen), converts textures to 8-bit `T8`, optimizes SFX, extracts all 13 soundtrack tracks to `output/sounds/*.mp3`, and copies `EBOOT.PBP` into `output/`.
+
+3. Copy everything inside the generated **`output/`** folder to `ms0:/PSP/GAME/PvZpsp/` on your Memory Stick:
+
+   ```
    ms0:/PSP/GAME/PvZpsp/
    ├── EBOOT.PBP
    ├── main.pak
@@ -42,13 +54,16 @@ Native port of **Plants vs. Zombies (Steam GOTY)** for **Sony PSP** (PSP-1000 / 
        ├── CrazyDave.mp3
        ├── Grasswalk.mp3
        └── ... (remaining tracks generated by the converter)
+   
    ```
+
+> **Note on Windows Defender / SmartScreen (No Virus):** Because `PvZ_PSP_Converter.exe` is an unsigned PyInstaller executable, Windows SmartScreen or antivirus tools may display a false-positive warning (*"Windows protected your PC"* → click **More info → Run anyway**). The tool is **100% safe and virus-free** — the complete Python source code (`PvZ_PSP_PakConverter.py`) is open-source in this repository, so you can inspect it or run it directly with Python on Windows (32-bit/64-bit), Linux, or macOS.
 
 ### Building from Source
 
 Requires **PSPSDK / pspdev** (`psp-g++`, `cmake`, `ninja`, `mksfoex`, `psp-prxgen`, `pack-pbp`):
 
-```bash
+```
 export PSPDEV=/path/to/pspdev
 export PATH="$PSPDEV/bin:$PATH"
 
@@ -56,16 +71,20 @@ cmake -G Ninja -B build_psp \
   -DCMAKE_TOOLCHAIN_FILE=cmake/psp_toolchain.cmake \
   -DSEXY_LOG_LEVEL=0
 cmake --build build_psp -j$(nproc)
+
 ```
 
 The output executable is generated at `build_psp/EBOOT.PBP`.
 
 ### Base Repositories & Credits
 
-- **[OptiJuegos/pvz-ps2-wii](https://github.com/OptiJuegos/pvz-ps2-wii)** — Upstream fork this PSP port is based on (PS2 / Wii low-memory console architecture).
-- **[Patoke/re-plants-vs-zombies](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FPatoke%2Fre-plants-vs-zombies)** — Base PvZ GOTY decompilation.
-- **headshot2017** — Cross-platform console fork foundations.
-- **[HenryJk/PvZWidescreen](https://github.com/HenryJk/PvZWidescreen)** — Required 16:9 widescreen artwork (download **Source code** from Releases).
+* [**OptiJuegos/pvz-ps2-wii**](https://github.com/OptiJuegos/pvz-ps2-wii) — Upstream fork this PSP port is based on (PS2 / Wii low-memory console architecture).
+
+* [Patoke/re-plants-vs-zombies](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FPatoke%2Fre-plants-vs-zombies) — Base PvZ GOTY decompilation.
+
+* **headshot2017** — Cross-platform console fork foundations.
+
+* [**HenryJk/PvZWidescreen**](https://github.com/HenryJk/PvZWidescreen) — Required 16:9 widescreen artwork (downloaded automatically by the converter).
 
 ### License
 
@@ -73,37 +92,49 @@ See [LICENSE](https://www.google.com/search?q=LICENSE).
 
 ## Español
 
-Port nativo de **Plants vs. Zombies (Steam GOTY)** para **Sony PSP** (PSP-1000 / 2000 / 3000 / Go / Street). Este proyecto es un fork de **[OptiJuegos/pvz-ps2-wii](https://github.com/OptiJuegos/pvz-ps2-wii)**, basado en la descompilación `re-plants-vs-zombies` y sus ports de consola.
+Port nativo de **Plants vs. Zombies (Steam GOTY)** para **Sony PSP** (PSP-1000 / 2000 / 3000 / Go / Street). Este proyecto es un fork de [**OptiJuegos/pvz-ps2-wii**](https://github.com/OptiJuegos/pvz-ps2-wii), basado en la descompilación `re-plants-vs-zombies` y sus ports de consola.
 
 > **Aviso legal:** Este repositorio contiene únicamente código fuente. No incluye `main.pak`, gráficos, música ni ningún archivo protegido por derechos de autor de PopCap Games / Electronic Arts. Necesitás tu propia copia legal de **Plants vs. Zombies: Game of the Year Edition** en PC (Steam).
 
 ### Características principales
 
-- **Renderizado por hardware (PSP GU):** texturas indexadas 8-bit (`T8`) y caché LRU en VRAM de 2 MB optimizado para texturas multipieza.
-- **Audio y música por hardware (Media Engine):** efectos de sonido mezclados en hilo dedicado y música `.mp3` streameada directamente desde la Memory Stick usando `sceMp3` (0 bytes de heap para canciones, seguro para PSP Fat 1000 de 24 MB).
-- **Soporte 64 MB automático (`MEMSIZE=1` + PRX):** desbloquea ~52 MB de RAM útil en PSP-2000/3000/Go/Street y corre de forma segura en los 24 MB estándar de PSP-1000.
-- **Interfaz 16:9 adaptada a PSP:** diseño panorámico nativo con selector de semillas y barra de progreso escalados para pantalla portátil.
+* **Renderizado por hardware (PSP GU):** texturas indexadas 8-bit (`T8`) y caché LRU en VRAM de 2 MB optimizado para texturas multipieza.
+
+* **Audio y música por hardware (Media Engine):** efectos de sonido mezclados en hilo dedicado y música `.mp3` streameada directamente desde la Memory Stick usando `sceMp3` (0 bytes de heap para canciones, seguro para PSP Fat 1000 de 24 MB).
+
+* **Soporte 64 MB automático (`MEMSIZE=1` + PRX):** desbloquea \~52 MB de RAM útil en PSP-2000/3000/Go/Street y corre de forma segura en los 24 MB estándar de PSP-1000.
+
+* **Interfaz 16:9 adaptada a PSP:** diseño panorámico nativo con selector de semillas y barra de progreso escalados para pantalla portátil.
 
 ### Controles
 
-| Botón | En partida (Tablero) | En menús / Diálogos |
-|---|---|---|
-| **Stick analógico** | Movimiento libre del cursor | Movimiento libre del cursor |
-| **Cruceta (D-Pad)** | Moverse casilla por casilla en el jardín | Saltar entre botones / teclado en pantalla |
-| **Cruz (`×`)** | Plantar / recoger / clic izquierdo | Seleccionar / aceptar |
-| **Círculo (`○`)** | Sacar o guardar la pala (clic derecho si no hay pala) | Clic derecho / cancelar |
-| **Cuadrado (`□`)** | Recoger todos los soles y monedas en pantalla | Clic derecho |
-| **Triángulo (`△`)** | Activar / desactivar velocidad ×2 | Volver / Escape |
-| **L / R** | Semilla disponible anterior / siguiente | — |
-| **START** | Menú de pausa | Aceptar / *"Let's Rock!"* al elegir semillas |
-| **SELECT** | Tab | Tab |
+| Botón | En partida (Tablero) | En menús / Diálogos | 
+| ----- | ----- | ----- | 
+| **Stick analógico** | Movimiento libre del cursor | Movimiento libre del cursor | 
+| **Cruceta (D-Pad)** | Moverse casilla por casilla en el jardín | Saltar entre botones / teclado en pantalla | 
+| **Cruz (`×`)** | Plantar / recoger / clic izquierdo | Seleccionar / aceptar | 
+| **Círculo (`○`)** | Sacar o guardar la pala (clic derecho si no hay pala) | Clic derecho / cancelar | 
+| **Cuadrado (`□`)** | Recoger todos los soles y monedas en pantalla | Clic derecho | 
+| **Triángulo (`△`)** | Activar / desactivar velocidad ×2 | Volver / Escape | 
+| **L / R** | Semilla disponible anterior / siguiente | — | 
+| **START** | Menú de pausa | Aceptar / *"Let's Rock!"* al elegir semillas | 
+| **SELECT** | Tab | Tab | 
 
-### Instalación en PSP
+### Instalación en PSP (Generador en 1 Clic para Windows)
 
-1. Entrá a **[HenryJk/PvZWidescreen](https://github.com/HenryJk/PvZWidescreen)** → **Releases** y descargá el código fuente (**Source code (zip)**) — es **obligatorio** (no opcional) para que los fondos, menús e interfaz 16:9 se vean correctamente en PSP.
-2. Convertí el `main.pak` de tu copia legal de PC (Steam GOTY) usando **`PvZ_PSP_PakConverter`** y apuntá el selector de widescreen a la carpeta `resources/` que viene dentro del código fuente de `PvZWidescreen` (convierte texturas a 8-bit T8, integra el arte 16:9, optimiza los SFX y extrae la música a `sounds/*.mp3`).
-3. Copiá los archivos generados en tu Memory Stick dentro de `ms0:/PSP/GAME/PvZpsp/`:
-   ```text
+1. Descargá **`PvZ_PSP_Generator_Win64.7z`** desde la sección [Releases](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FrLeo2023%2Fpvz-psp%2Freleases) y extraé toda la carpeta.
+
+   * Ya incluye `PvZ_PSP_Converter.exe`, `EBOOT.PBP` y `ffmpeg.exe` (con `libopenmpt`) — **no hace falta instalar Python ni configurar FFmpeg**.
+
+2. Abrí **`PvZ_PSP_Converter.exe`**:
+
+   * Detecta automáticamente tu `main.pak` de Steam GOTY (o te permite arrastrarlo).
+
+   * Hacé clic en **Convertir para PSP**: en el primer uso descarga automáticamente el parche 16:9 obligatorio de [**HenryJk/PvZWidescreen**](https://github.com/HenryJk/PvZWidescreen), convierte las texturas a 8-bit `T8`, optimiza los SFX, extrae las 13 pistas de música a `output/sounds/*.mp3` y copia `EBOOT.PBP` dentro de `output/`.
+
+3. Copiá todo el contenido de la carpeta **`output/`** en tu Memory Stick dentro de `ms0:/PSP/GAME/PvZpsp/`:
+
+   ```
    ms0:/PSP/GAME/PvZpsp/
    ├── EBOOT.PBP
    ├── main.pak
@@ -111,13 +142,16 @@ Port nativo de **Plants vs. Zombies (Steam GOTY)** para **Sony PSP** (PSP-1000 /
        ├── CrazyDave.mp3
        ├── Grasswalk.mp3
        └── ... (resto de pistas generadas por el conversor)
+   
    ```
+
+> **Nota sobre Windows Defender / SmartScreen (Sin virus):** Como `PvZ_PSP_Converter.exe` es un ejecutable empaquetado con PyInstaller sin certificado digital pago, Windows SmartScreen o algunos antivirus pueden mostrar una alerta de falso positivo (*"Windows protegió su PC"* → clic en **Más información → Ejecutar de todas formas**). La herramienta **no tiene virus y es 100% segura**: todo el código fuente (`PvZ_PSP_PakConverter.py`) está publicado en este repositorio para auditarlo o ejecutarlo directamente con Python en Windows (32/64 bits), Linux o macOS.
 
 ### Compilación desde código fuente
 
 Requiere **PSPSDK / pspdev** (`psp-g++`, `cmake`, `ninja`, `mksfoex`, `psp-prxgen`, `pack-pbp`):
 
-```bash
+```
 export PSPDEV=/ruta/a/pspdev
 export PATH="$PSPDEV/bin:$PATH"
 
@@ -125,16 +159,20 @@ cmake -G Ninja -B build_psp \
   -DCMAKE_TOOLCHAIN_FILE=cmake/psp_toolchain.cmake \
   -DSEXY_LOG_LEVEL=0
 cmake --build build_psp -j$(nproc)
+
 ```
 
 El ejecutable final se genera en `build_psp/EBOOT.PBP`.
 
 ### Repositorios base y créditos
 
-- **[OptiJuegos/pvz-ps2-wii](https://github.com/OptiJuegos/pvz-ps2-wii)** — Fork principal en el que se basa este port de PSP (arquitectura de baja memoria para PS2 / Wii).
-- **[Patoke/re-plants-vs-zombies](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FPatoke%2Fre-plants-vs-zombies)** — Descompilación base de PvZ GOTY.
-- **headshot2017** — Base multiplataforma para forks de consola.
-- **[HenryJk/PvZWidescreen](https://github.com/HenryJk/PvZWidescreen)** — Arte 16:9 obligatorio (descargar **Source code** desde Releases).
+* [**OptiJuegos/pvz-ps2-wii**](https://github.com/OptiJuegos/pvz-ps2-wii) — Fork principal en el que se basa este port de PSP (arquitectura de baja memoria para PS2 / Wii).
+
+* [Patoke/re-plants-vs-zombies](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FPatoke%2Fre-plants-vs-zombies) — Descompilación base de PvZ GOTY.
+
+* **headshot2017** — Base multiplataforma para forks de consola.
+
+* [**HenryJk/PvZWidescreen**](https://github.com/HenryJk/PvZWidescreen) — Arte 16:9 obligatorio (descargado automáticamente por el conversor).
 
 ### Licencia
 
