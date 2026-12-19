@@ -566,7 +566,7 @@ void ReanimationCreateAtlas(ReanimatorDefinition* theDefinition, ReanimationType
 
 	if (aAtlas->mMemoryImage != nullptr)
 	{
-#ifdef WII_PLATFORM
+#if defined(WII_PLATFORM) || defined(PSP_PLATFORM)
 		// The Almanac first draws a live Sunflower/Zombie on its index page,
 		// then builds the small selector thumbnails in software from the same
 		// atlas. Wii/OpenGX has no glGetTexImage: purging the atlas after that

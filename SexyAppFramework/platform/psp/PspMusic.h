@@ -10,8 +10,11 @@
 namespace Sexy
 {
 	bool PspMusicPlay(void* theOggData, int theSize, bool theLoop);
-	bool PspMusicPlayMp3File(FILE* theFile, int theSize, bool theLoop);
+	bool PspMusicPlayMp3File(FILE* theFile, int theSize, bool theLoop, const char* theFilePath = NULL);
 	void PspMusicStop();
+	void PspAudioOnSuspend();
+	void PspAudioOnResume();
+	void PspSoundShutdownHardware();
 	void PspMusicSetPaused(bool thePaused);
 	bool PspMusicIsPlaying();
 	void PspMusicSetVolume(double theVolume);

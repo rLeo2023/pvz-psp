@@ -24,8 +24,18 @@ static inline void* PspVramPtr(uint32_t offset)
 // o Huge Wave), en vez de expulsar texturas del mismo frame (thrashing a 2 FPS),
 // el GE muestrea texturas swizzled directamente desde Main RAM alineada a 16B.
 // ---------------------------------------------------------------------------
-#define PSP_MAX_RAM_TEX    512
-#define PSP_RAM_TEX_BUDGET (2u * 1024u * 1024u)
+#define PSP_MAX_RAM_TEX         512
+#define PSP_RAM_TEX_BUDGET_FAT  (2u * 1024u * 1024u)
+#define PSP_RAM_TEX_BUDGET_SLIM (6u * 1024u * 1024u)
+extern bool PspIsSlimMemory();
+static inline uint32_t PspRamTexSoftLimit()
+{
+	return PspIsSlimMemory() ? (3u * 1024u * 1024u) : (1024u * 1024u);
+}
+static inline uint32_t PspRamTexBudget()
+{
+	return PspIsSlimMemory() ? PSP_RAM_TEX_BUDGET_SLIM : PSP_RAM_TEX_BUDGET_FAT;
+}
 
 struct PspRamTexEntry
 {
@@ -240,9 +250,9 @@ static bool PspAllocTexture(PspGsTexture* texture, int width, int height, int by
 	{
 		// eDRAM 100% activa en este frame: derivar a Main RAM alineada a 16B
 		// (el GE lee texturas swizzled directo de RAM sin stalls ni re-decodes).
-		if (sRamTexBytes > (1024u * 1024u))
+		if (sRamTexBytes > PspRamTexSoftLimit())
 			PspRamTexturesEvictOld(60);
-		if (sRamTexBytes + aSize > PSP_RAM_TEX_BUDGET)
+		if (sRamTexBytes + aSize > PspRamTexBudget())
 			PspRamTexturesEvictOld(2);
 
 		void* aRam = memalign(16, aSize);
@@ -322,77 +332,95 @@ bool PspGsTextureSetPixels(PspGsTexture* texture, const void* pixels, int width,
 	if (!PspAllocTexture(texture, dstWidth, dstHeight, 2))
 		return false;
 
-	uint16_t* swizzled = NULL;
-	uint16_t* dstBuf = NULL;
-	if (texture->mInRam)
-	{
-		dstBuf = (uint16_t*)texture->mRamPtr;
-	}
-	else
-	{
-		swizzled = (uint16_t*)malloc((size_t)dstWidth * dstHeight * sizeof(uint16_t));
-		dstBuf = swizzled ? swizzled : (uint16_t*)PspVramPtr(texture->mVram);
-	}
-
+	// Buffer scratch estatico de 8 filas (max 512x8x2 = 8 KB): evita malloc/free
+	// y fragmentacion de heap en cada subida a VRAM manteniendo escritura cacheada.
+	static uint16_t sSwizzleStrip[512 * 8] __attribute__((aligned(64)));
 	const int blocksPerRow = dstWidth >> 3;
+	const bool useStrip = (!texture->mInRam && dstWidth <= 512 && (dstWidth & 7) == 0 && (dstHeight & 7) == 0);
+	uint16_t* dstBase = texture->mInRam ? (uint16_t*)texture->mRamPtr : (uint16_t*)PspVramPtr(texture->mVram);
 
-	for (int y = 0; y < dstHeight; ++y)
+	for (int y0 = 0; y0 < dstHeight; y0 += 8)
 	{
-		for (int x = 0; x < dstWidth; ++x)
+		const int yEnd = (y0 + 8 <= dstHeight) ? (y0 + 8) : dstHeight;
+		uint16_t* bandDst = useStrip ? sSwizzleStrip : (dstBase + ((y0 >> 3) * blocksPerRow << 6));
+
+		if (shrink == 0)
 		{
-			uint32_t sumA = 0, sumR = 0, sumG = 0, sumB = 0, samples = 0;
-
-			for (int by = 0; by < block; ++by)
+			// Fast path sin shrink: sin bucles internos ni divisiones enteras por pixel.
+			for (int y = y0; y < yEnd; ++y)
 			{
-				const int sy = (y << shrink) + by;
-				if (sy >= height)
-					break;
-				const uint8_t* row = (const uint8_t*)pixels + (size_t)sy * pitchBytes;
-
-				for (int bx = 0; bx < block; ++bx)
+				const uint8_t* row = (const uint8_t*)pixels + (size_t)y * pitchBytes;
+				const int rowSub = (y & 7) << 3;
+				for (int x = 0; x < dstWidth; ++x)
 				{
-					const int sx = (x << shrink) + bx;
-					if (sx >= width)
-						break;
-
 					uint8_t bgra[4];
-					PspDecodeSourcePixel(row + (size_t)sx * bytesPerPixel, format, bgra);
-					sumB += bgra[0] * bgra[3];
-					sumG += bgra[1] * bgra[3];
-					sumR += bgra[2] * bgra[3];
-					sumA += bgra[3];
-					++samples;
+					PspDecodeSourcePixel(row + (size_t)x * bytesPerPixel, format, bgra);
+					const int aOffset = ((x >> 3) << 6) + rowSub + (x & 7);
+					bandDst[aOffset] = bgra[3] ? PspBgraTo4444(bgra) : 0u;
 				}
 			}
-
-			uint8_t out[4];
-			if (sumA)
+		}
+		else
+		{
+			for (int y = y0; y < yEnd; ++y)
 			{
-				out[0] = (uint8_t)(sumB / sumA);
-				out[1] = (uint8_t)(sumG / sumA);
-				out[2] = (uint8_t)(sumR / sumA);
-			}
-			else
-			{
-				out[0] = out[1] = out[2] = 0;
-			}
-			out[3] = samples ? (uint8_t)(sumA / samples) : 0;
+				const int rowSub = (y & 7) << 3;
+				for (int x = 0; x < dstWidth; ++x)
+				{
+					uint32_t sumA = 0, sumR = 0, sumG = 0, sumB = 0, samples = 0;
 
-			const int aBlock = (y >> 3) * blocksPerRow + (x >> 3);
-			const int aOffset = (aBlock << 6) + ((y & 7) << 3) + (x & 7);
-			dstBuf[aOffset] = PspBgraTo4444(out);
+					for (int by = 0; by < block; ++by)
+					{
+						const int sy = (y << shrink) + by;
+						if (sy >= height)
+							break;
+						const uint8_t* row = (const uint8_t*)pixels + (size_t)sy * pitchBytes;
+
+						for (int bx = 0; bx < block; ++bx)
+						{
+							const int sx = (x << shrink) + bx;
+							if (sx >= width)
+								break;
+
+							uint8_t bgra[4];
+							PspDecodeSourcePixel(row + (size_t)sx * bytesPerPixel, format, bgra);
+							sumB += bgra[0] * bgra[3];
+							sumG += bgra[1] * bgra[3];
+							sumR += bgra[2] * bgra[3];
+							sumA += bgra[3];
+							++samples;
+						}
+					}
+
+					uint8_t out[4];
+					if (sumA)
+					{
+						out[0] = (uint8_t)(sumB / sumA);
+						out[1] = (uint8_t)(sumG / sumA);
+						out[2] = (uint8_t)(sumR / sumA);
+					}
+					else
+					{
+						out[0] = out[1] = out[2] = 0;
+					}
+					out[3] = samples ? (uint8_t)(sumA / samples) : 0;
+
+					const int aOffset = ((x >> 3) << 6) + rowSub + (x & 7);
+					bandDst[aOffset] = PspBgraTo4444(out);
+				}
+			}
+		}
+
+		if (useStrip)
+		{
+			memcpy(dstBase + ((y0 >> 3) * blocksPerRow << 6), sSwizzleStrip,
+				(size_t)dstWidth * 8 * sizeof(uint16_t));
 		}
 	}
 
 	if (texture->mInRam)
 	{
 		sceKernelDcacheWritebackRange(texture->mRamPtr, texture->mVramSize);
-	}
-	else if (swizzled)
-	{
-		memcpy(PspVramPtr(texture->mVram), swizzled,
-			(size_t)dstWidth * dstHeight * sizeof(uint16_t));
-		free(swizzled);
 	}
 
 	texture->mPsm = GU_PSM_4444;
@@ -420,38 +448,53 @@ bool PspGsTextureSetIndexed(PspGsTexture* texture, const uint8_t* indices, int w
 	if (!PspAllocTexture(texture, dstWidth, dstHeight, 1))
 		return false;
 
-	uint8_t* swizzled = NULL;
-	uint8_t* dstBuf = NULL;
-	if (texture->mInRam)
-	{
-		dstBuf = (uint8_t*)texture->mRamPtr;
-	}
-	else
-	{
-		swizzled = (uint8_t*)malloc((size_t)dstWidth * dstHeight);
-		dstBuf = swizzled ? swizzled : (uint8_t*)PspVramPtr(texture->mVram);
-	}
-
+	// Buffer scratch estatico de 8 filas T8 (max 512x8 = 4 KB): sin malloc/free
+	// y copia por bloques de 16 bytes contiguos cuando shrink == 0.
+	static uint8_t sSwizzleStripT8[512 * 8] __attribute__((aligned(64)));
 	const int blocksPerRow = dstWidth >> 4;
-	for (int y = 0; y < dstHeight; ++y)
+	const bool useStrip = (!texture->mInRam && dstWidth <= 512 && (dstWidth & 15) == 0 && (dstHeight & 7) == 0);
+	uint8_t* dstBase = texture->mInRam ? (uint8_t*)texture->mRamPtr : (uint8_t*)PspVramPtr(texture->mVram);
+
+	for (int y0 = 0; y0 < dstHeight; y0 += 8)
 	{
-		const uint8_t* srcRow = indices + (size_t)(y << shrink) * pitch;
-		for (int x = 0; x < dstWidth; ++x)
+		const int yEnd = (y0 + 8 <= dstHeight) ? (y0 + 8) : dstHeight;
+		uint8_t* bandDst = useStrip ? sSwizzleStripT8 : (dstBase + (((y0 >> 3) * blocksPerRow) << 7));
+
+		if (shrink == 0 && (dstWidth & 15) == 0)
 		{
-			const int aBlock = (y >> 3) * blocksPerRow + (x >> 4);
-			const int aOffset = (aBlock << 7) + ((y & 7) << 4) + (x & 15);
-			dstBuf[aOffset] = srcRow[x << shrink];
+			for (int y = y0; y < yEnd; ++y)
+			{
+				const uint8_t* srcRow = indices + (size_t)y * pitch;
+				const int rowOff = (y & 7) << 4;
+				for (int bx = 0; bx < blocksPerRow; ++bx)
+				{
+					memcpy(bandDst + (bx << 7) + rowOff, srcRow + (bx << 4), 16);
+				}
+			}
+		}
+		else
+		{
+			for (int y = y0; y < yEnd; ++y)
+			{
+				const uint8_t* srcRow = indices + (size_t)(y << shrink) * pitch;
+				const int rowOff = (y & 7) << 4;
+				for (int x = 0; x < dstWidth; ++x)
+				{
+					const int aOffset = ((x >> 4) << 7) + rowOff + (x & 15);
+					bandDst[aOffset] = srcRow[x << shrink];
+				}
+			}
+		}
+
+		if (useStrip)
+		{
+			memcpy(dstBase + (((y0 >> 3) * blocksPerRow) << 7), sSwizzleStripT8, (size_t)dstWidth * 8);
 		}
 	}
 
 	if (texture->mInRam)
 	{
 		sceKernelDcacheWritebackRange(texture->mRamPtr, texture->mVramSize);
-	}
-	else if (swizzled)
-	{
-		memcpy(PspVramPtr(texture->mVram), swizzled, (size_t)dstWidth * dstHeight);
-		free(swizzled);
 	}
 
 	texture->mPsm = GU_PSM_T8;

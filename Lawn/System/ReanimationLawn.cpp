@@ -161,7 +161,7 @@ MemoryImage* ReanimatorCache::MakeBlankMemoryImage(int theWidth, int theHeight)
 	aImage->mHasAlpha = true;
 	memset(aImage->mBits, 0, aBitsCount * 4);
 	aImage->mBits[aBitsCount] = Sexy::MEMORYCHECK_ID;
-#ifdef LOW_MEMORY
+#if defined(LOW_MEMORY) && !defined(PSP_PLATFORM)
 	aImage->mPurgeBits = true;
 #endif
 	return aImage;

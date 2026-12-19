@@ -74,6 +74,18 @@ static int sViewportX = 0;
 static int sViewportY = 0;
 static int sViewportW = PSP_FB_WIDTH;
 static int sViewportH = PSP_FB_HEIGHT;
+static float sViewportXf = 0.0f;
+static float sViewportYf = 0.0f;
+static float sScaleX = (float)PSP_FB_WIDTH / 800.0f;
+static float sScaleY = (float)PSP_FB_HEIGHT / 600.0f;
+
+static inline void PspUpdateViewportScale(void)
+{
+	sViewportXf = (float)sViewportX;
+	sViewportYf = (float)sViewportY;
+	sScaleX = (float)sViewportW / (float)sLogicalWidth;
+	sScaleY = (float)sViewportH / (float)sLogicalHeight;
+}
 
 static int sDrawCalls = 0;
 static int sTextureBinds = 0;
@@ -96,12 +108,12 @@ static inline uint32_t PspGuColor(uint32_t color)
 
 static inline float PspToScreenX(float x)
 {
-	return (float)sViewportX + (x * (float)sViewportW) / (float)sLogicalWidth;
+	return sViewportXf + x * sScaleX;
 }
 
 static inline float PspToScreenY(float y)
 {
-	return (float)sViewportY + (y * (float)sViewportH) / (float)sLogicalHeight;
+	return sViewportYf + y * sScaleY;
 }
 
 static void PspApplyBlend(bool additive)
@@ -200,6 +212,7 @@ void PspRendererSetLogicalSize(int logicalWidth, int logicalHeight)
 		sLogicalWidth = logicalWidth;
 	if (logicalHeight > 0)
 		sLogicalHeight = logicalHeight;
+	PspUpdateViewportScale();
 }
 
 void PspRendererSetViewport(int x, int y, int width, int height)
@@ -208,6 +221,7 @@ void PspRendererSetViewport(int x, int y, int width, int height)
 	sViewportY = y;
 	sViewportW = width;
 	sViewportH = height;
+	PspUpdateViewportScale();
 
 	PspBeginFrame();
 	sceGuScissor(0, 0, PSP_FB_WIDTH, PSP_FB_HEIGHT);
@@ -366,7 +380,8 @@ void PspRendererFlushBatch(void)
 		sListWords += 8;
 	}
 
-	PspGuVertex* aBatchPtr = &PspUncachedVertices()[sArenaCursor];
+	PspGuVertex* aBatchPtr = &sVertices[sArenaCursor];
+	sceKernelDcacheWritebackRange(aBatchPtr, (unsigned int)sVertexCount * sizeof(PspGuVertex));
 	sceGuDrawArray(sBatchPrim,
 		GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D,
 		sVertexCount, NULL, aBatchPtr);
@@ -421,7 +436,7 @@ static void PspPushSprite(const PspGuVertex& a, const PspGuVertex& d)
 		if (sArenaCursor + 2 > PSP_FRAME_MAX_VERTICES)
 			PspRendererSyncForVramWrite();
 	}
-	PspGuVertex* aDst = &PspUncachedVertices()[sArenaCursor + sVertexCount];
+	PspGuVertex* aDst = &sVertices[sArenaCursor + sVertexCount];
 	aDst[0] = a;
 	aDst[1] = d;
 	sVertexCount += 2;
@@ -436,7 +451,7 @@ static void PspPushTriangle(const PspGuVertex& a, const PspGuVertex& b, const Ps
 		if (sArenaCursor + 3 > PSP_FRAME_MAX_VERTICES)
 			PspRendererSyncForVramWrite();
 	}
-	PspGuVertex* aDst = &PspUncachedVertices()[sArenaCursor + sVertexCount];
+	PspGuVertex* aDst = &sVertices[sArenaCursor + sVertexCount];
 	aDst[0] = a;
 	aDst[1] = b;
 	aDst[2] = c;
@@ -530,12 +545,15 @@ static int PspClipPolyAxis(const PspGuVertex* in, int inCount, PspGuVertex* out,
 	return outCount;
 }
 
+static inline float PspMinF(float a, float b) { return (a < b) ? a : b; }
+static inline float PspMaxF(float a, float b) { return (a > b) ? a : b; }
+
 static void PspPushClippedTriangle(const PspGuVertex& v0, const PspGuVertex& v1, const PspGuVertex& v2)
 {
-	const float minX = fminf(v0.x, fminf(v1.x, v2.x));
-	const float maxX = fmaxf(v0.x, fmaxf(v1.x, v2.x));
-	const float minY = fminf(v0.y, fminf(v1.y, v2.y));
-	const float maxY = fmaxf(v0.y, fmaxf(v1.y, v2.y));
+	const float minX = PspMinF(v0.x, PspMinF(v1.x, v2.x));
+	const float maxX = PspMaxF(v0.x, PspMaxF(v1.x, v2.x));
+	const float minY = PspMinF(v0.y, PspMinF(v1.y, v2.y));
+	const float maxY = PspMaxF(v0.y, PspMaxF(v1.y, v2.y));
 
 	const float kMaxX = (float)PSP_FB_WIDTH;
 	const float kMaxY = (float)PSP_FB_HEIGHT;

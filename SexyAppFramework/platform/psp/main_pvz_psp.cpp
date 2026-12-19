@@ -47,22 +47,48 @@ PSP_MAIN_THREAD_STACK_SIZE_KB(512);
 // con -2048 y el decode del titulo no entra).
 PSP_HEAP_SIZE_KB(-1024);
 
+extern void PspPakResetSharedHandles();
+
 namespace
 {
-	bool sExitRequested = false;
+	volatile bool sExitRequested = false;
+	volatile bool sPowerResumePending = false;
+	bool sHardwareShutdownDone = false;
 }
 
 static int PspExitCallback(int, int, void*)
 {
+	// NUNCA llamar a sceKernelExitGame() directo desde el callback mientras
+	// el GE/GU, el hilo de audio y el codec MP3 del Media Engine siguen activos:
+	// en PSP real cuelga el kernel al volver al XMB y puede corromper flash1.
+	// Marcamos la bandera para que el bucle principal guarde y cierre limpio.
 	sExitRequested = true;
-	sceKernelExitGame();
+	return 0;
+}
+
+static int PspPowerCallback(int, int thePowerInfo, void*)
+{
+	if (thePowerInfo & (PSP_POWER_CB_SUSPENDING | PSP_POWER_CB_STANDBY))
+	{
+		PspAudioOnSuspend();
+	}
+	else if (thePowerInfo & PSP_POWER_CB_RESUME_COMPLETE)
+	{
+		sPowerResumePending = true;
+	}
 	return 0;
 }
 
 static int PspCallbackThread(SceSize, void*)
 {
-	int aCallbackId = sceKernelCreateCallback("PvZ Exit Callback", PspExitCallback, NULL);
-	sceKernelRegisterExitCallback(aCallbackId);
+	int aExitCb = sceKernelCreateCallback("PvZ Exit Callback", PspExitCallback, NULL);
+	if (aExitCb >= 0)
+		sceKernelRegisterExitCallback(aExitCb);
+
+	int aPowerCb = sceKernelCreateCallback("PvZ Power Callback", PspPowerCallback, NULL);
+	if (aPowerCb >= 0)
+		scePowerRegisterCallback(-1, aPowerCb);
+
 	sceKernelSleepThreadCB();
 	return 0;
 }
@@ -75,10 +101,57 @@ static void PspInstallCallbacks()
 		sceKernelStartThread(aThreadId, 0, 0);
 }
 
+static void PspShutdownHardware()
+{
+	if (sHardwareShutdownDone)
+		return;
+	sHardwareShutdownDone = true;
+
+	PspMusicStop();
+	if (gLawnApp && gLawnApp->mSoundManager)
+	{
+		delete gLawnApp->mSoundManager;
+		gLawnApp->mSoundManager = nullptr;
+	}
+	PspSoundShutdownHardware();
+	PspPakResetSharedHandles();
+	PspRendererSyncForVramWrite();
+	sceGuDisplay(GU_FALSE);
+	sceGuTerm();
+}
+
+bool PspIsSlimMemory()
+{
+	extern int sce_newlib_heap_kb_size;
+	return sce_newlib_heap_kb_size > 30000;
+}
 
 bool PspExitRequested()
 {
 	return sExitRequested;
+}
+
+void PspHandlePowerResumeIfNeeded()
+{
+	if (!sPowerResumePending)
+		return;
+	sPowerResumePending = false;
+
+	// Restaurar perfil de reloj tras salir de suspension.
+	scePowerSetClockFrequency(333, 333, 166);
+
+	// Esperar brevemente a que la Memory Stick termine de remontarse tras Sleep.
+	struct stat aSt;
+	for (int i = 0; i < 40 && !sExitRequested; ++i)
+	{
+		if (stat("main.pak", &aSt) == 0)
+			break;
+		sceKernelDelayThread(50000);
+	}
+
+	// Descartar descriptores viejos de main.pak y reabrir el stream MP3.
+	PspPakResetSharedHandles();
+	PspAudioOnResume();
 }
 
 // blank.tga no siempre esta en el pak. El ResourceManager lo busca como
@@ -129,6 +202,7 @@ static void PspFatalDie(const char* theWhat)
 		(unsigned)(gSexyAppBase ? (gSexyAppBase->GetResidentImageBytes() >> 10) : 0));
 	SexyLogForce(aLine);
 
+	PspShutdownHardware();
 	sceKernelExitGame();
 	for (;;)
 		sceKernelDelayThread(1000000);
@@ -562,14 +636,7 @@ int main(int argc, char** argv)
 		// libera FreeGlobalAllocators()/mEffectSystem antes de que ~SexyAppBase()
 		// destruya mWidgetManager (GameSelector), causando una excepcion de memoria
 		// en PSP real que apaga la consola. El kernel libera toda la RAM al salir.
-		PspMusicStop();
-		if (gLawnApp->mSoundManager)
-		{
-			delete gLawnApp->mSoundManager;
-			gLawnApp->mSoundManager = nullptr;
-		}
-		PspRendererSyncForVramWrite();
-		sceGuTerm();
+		PspShutdownHardware();
 	}
 	catch (const std::exception& e)
 	{

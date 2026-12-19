@@ -273,7 +273,7 @@ static bool PlayTuneOgg(MusicTune theTune)
 		p_fclose(aFile);
 		bool aNoLoop = theTune == MusicTune::MUSIC_TUNE_CREDITS_ZOMBIES_ON_YOUR_LAWN;
 		StreamMusicSetVolume(1.0);
-		bool aStarted = Sexy::PspMusicPlayMp3File(aRawFp, aSize, !aNoLoop);
+		bool aStarted = Sexy::PspMusicPlayMp3File(aRawFp, aSize, !aNoLoop, aPath.c_str());
 		StreamMusicLog("[" STREAM_MUSIC_TAG "][MUS] stream '%s': %s\n",
 			aPath.c_str(), aStarted ? "ok" : "FAILED");
 		return aStarted;

@@ -29,6 +29,16 @@ void PspPadSetCircleIsShovel(bool theShovel);
 // Defined in Input.cpp.
 void PspWarpCursorToGamePos(int theGameX, int theGameY);
 
+struct PspUiTarget
+{
+	int x, y, w, h;
+	int cx, cy;
+};
+
+// Implemented in Lawn/PspBoardControls.cpp: exposes non-Widget GameButtons
+// (AwardScreen, SeedChooserScreen) and seed cards for D-Pad snapping.
+void PspCollectExtraUiTargets(PspUiTarget* outTargets, int& outCount, int maxTargets);
+
 } // namespace Sexy
 
 #endif // PSP_PLATFORM

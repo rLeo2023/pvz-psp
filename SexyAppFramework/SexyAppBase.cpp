@@ -2112,10 +2112,10 @@ bool SexyAppBase::WriteBytesToFile(const std::string& theFileName, const void *t
 	Ps2MixerIoPauseScope aMixerPause;
 #endif
 	MkDir(GetFileDir(theFileName));
-#ifdef WII_PLATFORM
+#if defined(WII_PLATFORM) || defined(PSP_PLATFORM)
 	// Never truncate the last good save in place. A reset or power loss while
-	// libfat is updating the file would otherwise leave a zero-length/partial
-	// profile. Write and flush a sibling first, then rotate it into place while
+	// updating the file would otherwise leave a zero-length/partial profile.
+	// Write and flush a sibling first, then rotate it into place while
 	// retaining the previous generation as a recovery copy.
 	const std::string aTempName = theFileName + ".tmp";
 	const std::string aBackupName = theFileName + ".bak";
@@ -2151,7 +2151,7 @@ bool SexyAppBase::WriteBytesToFile(const std::string& theFileName, const void *t
 	if (fclose(aFP) != 0)
 		aWriteSucceeded = false;
 
-#ifdef WII_PLATFORM
+#if defined(WII_PLATFORM) || defined(PSP_PLATFORM)
 	if (aWriteSucceeded)
 	{
 		remove(aBackupName.c_str());
@@ -2166,19 +2166,20 @@ bool SexyAppBase::WriteBytesToFile(const std::string& theFileName, const void *t
 	if (!aWriteSucceeded)
 	{
 		remove(aTempName.c_str());
+#ifdef WII_PLATFORM
 		wiiLog("[WII][SAVE] write failed '%s' (%lu bytes)\n",
 		       theFileName.c_str(), theDataLen);
+#else
+		SexyLogForcePrintf("[PSP] save: write FAILED '%s' (%lu bytes)\n", theFileName.c_str(), theDataLen);
+#endif
 		return false;
 	}
+#ifdef WII_PLATFORM
 	wiiLog("[WII][SAVE] committed '%s' (%lu bytes)\n",
 	       theFileName.c_str(), theDataLen);
-#elif defined(PSP_PLATFORM)
-	if (!aWriteSucceeded)
-	{
-		SexyLogForcePrintf("[PSP] save: write FAILED '%s' (%lu bytes)\n", theFileName.c_str(), theDataLen);
-		return false;
-	}
+#else
 	SexyLogForcePrintf("[PSP] save: ok '%s' (%lu bytes)\n", theFileName.c_str(), theDataLen);
+#endif
 #else
 	if (!aWriteSucceeded)
 		return false;
@@ -2252,7 +2253,7 @@ bool SexyAppBase::ReadBufferFromFile(const std::string& theFileName, Buffer* the
 		Ps2MixerIoPauseScope aMixerPause;
 #endif
 		PFILE* aFP = p_fopen(theFileName.c_str(), "rb");
-#ifdef WII_PLATFORM
+#if defined(WII_PLATFORM) || defined(PSP_PLATFORM)
 		// If power was lost after rotating the old file but before committing the
 		// new one, the backup is still a complete previous generation.
 		std::string aReadName = theFileName;
@@ -2261,7 +2262,11 @@ bool SexyAppBase::ReadBufferFromFile(const std::string& theFileName, Buffer* the
 			aReadName = theFileName + ".bak";
 			aFP = p_fopen(aReadName.c_str(), "rb");
 			if (aFP != NULL)
+#ifdef WII_PLATFORM
 				wiiLog("[WII][SAVE] recovering '%s' from backup\n", theFileName.c_str());
+#else
+				SexyLogForcePrintf("[PSP] save: recovering '%s' from backup\n", theFileName.c_str());
+#endif
 		}
 #endif
 
@@ -4725,6 +4730,10 @@ bool SexyAppBase::Process(bool allowSleep)
 #ifdef PS2_PLATFORM
 namespace Sexy { void Ps2MixerHealthTick(); }
 #endif
+#ifdef PSP_PLATFORM
+extern bool PspExitRequested();
+extern void PspHandlePowerResumeIfNeeded();
+#endif
 
 void SexyAppBase::DoMainLoop()
 {
@@ -4734,6 +4743,14 @@ void SexyAppBase::DoMainLoop()
 #endif
 	while (!mShutdown)
 	{
+#ifdef PSP_PLATFORM
+		if (PspExitRequested())
+		{
+			mShutdown = true;
+			break;
+		}
+		PspHandlePowerResumeIfNeeded();
+#endif
 		if (mExitToTop)
 			mExitToTop = false;
 #ifdef PS2_PLATFORM
@@ -4784,6 +4801,14 @@ bool SexyAppBase::UpdateAppStep(bool* updated)
 {
 	if (updated != NULL)
 		*updated = false;
+#ifdef PSP_PLATFORM
+	if (PspExitRequested())
+	{
+		mShutdown = true;
+		return false;
+	}
+	PspHandlePowerResumeIfNeeded();
+#endif
 
 #ifdef WII_PLATFORM
 	// UpdateApp() spins here until an update actually happens, so this runs even

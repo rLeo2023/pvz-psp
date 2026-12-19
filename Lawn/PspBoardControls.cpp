@@ -8,7 +8,9 @@
 #include "CursorObject.h"
 #include "SeedPacket.h"
 #include "Widget/GameButton.h"
+#include "Widget/AwardScreen.h"
 #include "Widget/SeedChooserScreen.h"
+#include "Sexy.TodLib/TodCommon.h"
 #include "widget/WidgetManager.h"
 #include "PspPadState.h"
 
@@ -103,13 +105,19 @@ static void CycleSeed(LawnApp* theApp, Board* theBoard, int theDir)
 		int aMouseX = theApp->mWidgetManager->mLastMouseX;
 		int aMouseY = theApp->mWidgetManager->mLastMouseY;
 
-		// Return the held packet the same way the right-click cancel path
-		// does, then pick the new one up with a real click on it.
+		// Return the held packet (or drop shovel) cleanly, then click the
+		// scaled SeedBank position (matches kPspSeedBankScale = 1.07f in SeedPacket.cpp).
 		if (aCurrent >= 0)
 			theBoard->RefreshSeedPacketFromCursor();
-		SynthesizeClick(theApp,
-			theBoard->mX + aBank->mX + aPacket->mX + aPacket->mOffsetX + aPacket->mWidth / 2,
-			theBoard->mY + aBank->mY + aPacket->mY + aPacket->mHeight / 2);
+		else if (theBoard->mCursorObject->mCursorType == CursorType::CURSOR_TYPE_SHOVEL)
+			theBoard->ClearCursor();
+
+		static constexpr float kSeedBankScale = 1.07f;
+		int aClickX = theBoard->mX + aBank->mX +
+			FloatRoundToInt((aPacket->mX + aPacket->mOffsetX + aPacket->mWidth * 0.5f) * kSeedBankScale);
+		int aClickY = theBoard->mY + aBank->mY +
+			FloatRoundToInt((aPacket->mY + aPacket->mHeight * 0.5f) * kSeedBankScale);
+		SynthesizeClick(theApp, aClickX, aClickY);
 		theApp->mWidgetManager->MouseMove(aMouseX, aMouseY);
 		return;
 	}
@@ -212,5 +220,96 @@ void PspUpdateBoardControls(LawnApp* theApp)
 	if (aPressed & PSP_CTRL_TRIANGLE)
 		sPspFastForward = !sPspFastForward;
 }
+
+static void PspAddTargetRect(PspUiTarget* outTargets, int& outCount, int maxTargets,
+	int x, int y, int w, int h, int screenW, int screenH)
+{
+	if (outCount >= maxTargets || w <= 0 || h <= 0)
+		return;
+	if (x + w <= 0 || x >= screenW || y + h <= 0 || y >= screenH)
+		return;
+	int cx = x + w / 2;
+	int cy = y + h / 2;
+	if (cx < 0) cx = 0;
+	if (cx >= screenW) cx = screenW - 1;
+	if (cy < 0) cy = 0;
+	if (cy >= screenH) cy = screenH - 1;
+	outTargets[outCount].x = x;
+	outTargets[outCount].y = y;
+	outTargets[outCount].w = w;
+	outTargets[outCount].h = h;
+	outTargets[outCount].cx = cx;
+	outTargets[outCount].cy = cy;
+	++outCount;
+}
+
+static void PspAddGameButtonTarget(GameButton* btn, PspUiTarget* outTargets, int& outCount,
+	int maxTargets, int screenW, int screenH)
+{
+	if (!btn || btn->mDisabled || btn->mBtnNoDraw || btn->mWidth <= 0 || btn->mHeight <= 0)
+		return;
+	int ox = 0, oy = 0;
+	if (btn->mParentWidget)
+	{
+		Point aPos = btn->mParentWidget->GetAbsPos();
+		ox = aPos.mX;
+		oy = aPos.mY;
+	}
+	PspAddTargetRect(outTargets, outCount, maxTargets,
+		ox + btn->mX, oy + btn->mY, btn->mWidth, btn->mHeight, screenW, screenH);
+}
+
+namespace Sexy
+{
+
+void PspCollectExtraUiTargets(PspUiTarget* outTargets, int& outCount, int maxTargets)
+{
+	if (!gLawnApp || outCount >= maxTargets)
+		return;
+	const int screenW = gLawnApp->mWidth;
+	const int screenH = gLawnApp->mHeight;
+
+	// AwardScreen ("Next Level" / "Continue" / "Main Menu" son GameButton, no Widget)
+	if (gLawnApp->mAwardScreen && gLawnApp->mAwardScreen->mVisible)
+	{
+		AwardScreen* aw = gLawnApp->mAwardScreen;
+		PspAddGameButtonTarget(aw->mStartButton, outTargets, outCount, maxTargets, screenW, screenH);
+		PspAddGameButtonTarget(aw->mContinueButton, outTargets, outCount, maxTargets, screenW, screenH);
+		PspAddGameButtonTarget(aw->mMenuButton, outTargets, outCount, maxTargets, screenW, screenH);
+		return;
+	}
+
+	// SeedChooserScreen ("Choose Your Plants": cartas de plantas + banco superior + botones)
+	if (gLawnApp->mSeedChooserScreen && gLawnApp->mSeedChooserScreen->mVisible &&
+	    gLawnApp->mSeedChooserScreen->mChooseState == SeedChooserState::CHOOSE_NORMAL)
+	{
+		SeedChooserScreen* sc = gLawnApp->mSeedChooserScreen;
+		Point aBase = sc->GetAbsPos();
+
+		for (SeedType aSeed = SeedType::SEED_PEASHOOTER;
+		     aSeed < SeedType::NUM_SEEDS_IN_CHOOSER;
+		     aSeed = (SeedType)(aSeed + 1))
+		{
+			if (!gLawnApp->SeedTypeAvailable(aSeed))
+				continue;
+			const ChosenSeed& cs = sc->mChosenSeeds[aSeed];
+			if (cs.mSeedState == ChosenSeedState::SEED_PACKET_HIDDEN)
+				continue;
+			PspAddTargetRect(outTargets, outCount, maxTargets,
+				aBase.mX + cs.mX, aBase.mY + cs.mY,
+				SEED_PACKET_WIDTH, SEED_PACKET_HEIGHT, screenW, screenH);
+		}
+
+		PspAddGameButtonTarget(sc->mStartButton, outTargets, outCount, maxTargets, screenW, screenH);
+		PspAddGameButtonTarget(sc->mRandomButton, outTargets, outCount, maxTargets, screenW, screenH);
+		PspAddGameButtonTarget(sc->mViewLawnButton, outTargets, outCount, maxTargets, screenW, screenH);
+		PspAddGameButtonTarget(sc->mStoreButton, outTargets, outCount, maxTargets, screenW, screenH);
+		PspAddGameButtonTarget(sc->mAlmanacButton, outTargets, outCount, maxTargets, screenW, screenH);
+		PspAddGameButtonTarget(sc->mMenuButton, outTargets, outCount, maxTargets, screenW, screenH);
+		PspAddGameButtonTarget(sc->mImitaterButton, outTargets, outCount, maxTargets, screenW, screenH);
+	}
+}
+
+} // namespace Sexy
 
 #endif // PSP_PLATFORM

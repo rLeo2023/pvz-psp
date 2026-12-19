@@ -1650,8 +1650,9 @@ bool GLInterface::CreateImageTexture(MemoryImage *theImage)
 	{
 		theImage->mD3DData = new TextureData();
 		
-		// The actual purging was deferred
-		wantPurge = theImage->mPurgeBits;
+		// Never purge CPU pixels of procedural images (ReanimatorCache seed cards,
+		// lawnmowers, atlases) that have no mFilePath to reload from on VRAM eviction.
+		wantPurge = theImage->mPurgeBits && !theImage->mFilePath.empty();
 
 		AutoCrit aCrit(mCritSect); // Make images thread safe
 		mImageSet.insert(theImage);

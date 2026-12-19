@@ -390,10 +390,7 @@ elseif (PSP)
     )
     target_link_options(re-plants-vs-zombies PRIVATE
         -flto
-        # The compile side uses -Os, but with -flto the real codegen happens at
-        # link time and was picking up CMAKE_CXX_FLAGS_RELEASE's -O3. Optimize
-        # the final image for size too (this game has plenty of CPU headroom).
-        -Os
+        -O2
     )
     # --gc-sections was tried with a KEEP script for the NID/stub sections; the
     # link and psp-fixup-imports pass, but the resulting EBOOT black-screens at
@@ -424,7 +421,7 @@ elseif (PSP)
         Lawn/Zombie.cpp
         Lawn/Plant.cpp
         Lawn/Projectile.cpp
-        PROPERTIES COMPILE_OPTIONS "-O2;-fomit-frame-pointer"
+        PROPERTIES COMPILE_OPTIONS "-O2;-fomit-frame-pointer;-fno-trapping-math"
     )
 
     find_program(PSP_MKSFOEX mksfoex HINTS "$ENV{PSPDEV}/bin")

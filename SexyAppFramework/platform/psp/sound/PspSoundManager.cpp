@@ -14,6 +14,8 @@
 #include <stdlib.h>
 #include <math.h>
 
+extern bool PspIsSlimMemory();
+
 namespace Sexy
 {
 
@@ -54,7 +56,12 @@ static PspVoiceInternal sVoices[MAX_CHANNELS];
 // simply mNumSamples * 2. The cap keeps the heap from filling with one-shot
 // sounds that were played once; evicted samples transparently re-decode on the
 // next play. Keep this well under the ~1.5 MB a full level's SFX can reach.
-#define PSP_PCM_CACHE_LIMIT (512 * 1024)
+#define PSP_PCM_CACHE_LIMIT_FAT  (512 * 1024)
+#define PSP_PCM_CACHE_LIMIT_SLIM (2 * 1024 * 1024)
+static inline size_t PspPcmCacheLimit()
+{
+	return ::PspIsSlimMemory() ? (size_t)PSP_PCM_CACHE_LIMIT_SLIM : (size_t)PSP_PCM_CACHE_LIMIT_FAT;
+}
 static size_t sPcmBytes = 0;
 static unsigned int sUseCounter = 0;
 static unsigned int sPcmEvictions = 0;
@@ -88,6 +95,8 @@ static SceInt32 sMp3Handle = -1;
 static bool sMusIsMp3 = false;
 static FILE* sMusFile = NULL;
 static int sMusFilePos = -1;
+static char sMusFilePath[300] = "";
+static volatile int sAudioSuspended = 0;
 static unsigned char sMp3InBuf[32 * 1024] __attribute__((aligned(64)));
 static unsigned char sMp3PcmBuf[16 * 1024] __attribute__((aligned(64)));
 
@@ -502,6 +511,12 @@ static int PspAudioThread(SceSize, void*)
 	SexyLogForcePrintf("[PSP] audio: mixer thread running\n");
 	while (sThreadRunning)
 	{
+		if (sAudioSuspended)
+		{
+			sceKernelDelayThread(15000);
+			continue;
+		}
+
 		memset(accL, 0, sizeof(accL));
 		memset(accR, 0, sizeof(accR));
 
@@ -834,11 +849,13 @@ PspSoundManager::~PspSoundManager()
 		sChannel = -1;
 	}
 	ReleaseSounds();
+	PspSoundShutdownHardware();
 	if (sLock >= 0)
 	{
 		sceKernelDeleteSema(sLock);
 		sLock = -1;
 	}
+	sAudioStarted = 0;
 }
 
 void PspSoundManager::Lock() { AudioLock(); }
@@ -931,7 +948,8 @@ bool PspSoundManager::LoadSound(unsigned int theSfxID, const std::string& theFil
 // transparent: the file name is kept, so the next Play re-decodes it.
 static void PspPcmCacheTrim()
 {
-	while (sPcmBytes > PSP_PCM_CACHE_LIMIT)
+	const size_t aCacheLimit = PspPcmCacheLimit();
+	while (sPcmBytes > aCacheLimit)
 	{
 		int aVictim = -1;
 		unsigned int aOldest = 0xFFFFFFFFu;
@@ -1021,11 +1039,17 @@ void PspSoundManager::ReleaseSound(unsigned int theSfxID)
 		if ((*anItr)->mSfxID == (int)theSfxID)
 			(*anItr)->Stop();
 	}
+	bool aStoppedVoice = false;
 	for (int i = 0; i < MAX_CHANNELS; ++i)
 	{
 		if (sVoices[i].mActive && sVoices[i].mData == sSamples[theSfxID].mPCM)
+		{
 			sVoices[i].mActive = 0;
+			aStoppedVoice = true;
+		}
 	}
+	if (aStoppedVoice && sThreadRunning)
+		sceKernelDelayThread(30000);
 
 	if (sSamples[theSfxID].mPCM)
 	{
@@ -1298,7 +1322,7 @@ bool PspMusicPlay(void* theOggData, int theSize, bool theLoop)
 	return true;
 }
 
-bool PspMusicPlayMp3File(FILE* theFile, int theSize, bool theLoop)
+bool PspMusicPlayMp3File(FILE* theFile, int theSize, bool theLoop, const char* theFilePath)
 {
 	PspMusicStop();
 	SexyLogForcePrintf("[PSP] audio: music stream file size=%d loop=%d\n", theSize, theLoop ? 1 : 0);
@@ -1331,6 +1355,10 @@ bool PspMusicPlayMp3File(FILE* theFile, int theSize, bool theLoop)
 		AudioLock();
 		sMusFile = theFile;
 		sMusFilePos = -1;
+		if (theFilePath != NULL && theFilePath[0] != '\0')
+			snprintf(sMusFilePath, sizeof(sMusFilePath), "%s", theFilePath);
+		else
+			sMusFilePath[0] = '\0';
 		sMusData = NULL;
 		sMusDataSize = theSize;
 		sMp3Handle = aHandle;
@@ -1399,6 +1427,7 @@ void PspMusicStop()
 		sMusFile = NULL;
 	}
 	sMusFilePos = -1;
+	sMusFilePath[0] = '\0';
 	if (sMusData)
 	{
 		free(sMusData);
@@ -1409,6 +1438,115 @@ void PspMusicStop()
 	sMusPosInt = 0;
 	sMusPosFrac = 0;
 	AudioUnlock();
+}
+
+void PspAudioOnSuspend()
+{
+	sAudioSuspended = 1;
+}
+
+void PspAudioOnResume()
+{
+	AudioLock();
+	if (sMusIsMp3 && sMusFile != NULL && sMusFilePath[0] != '\0')
+	{
+		// Tras suspension/Sleep en PSP real, los FILE* de ms0: quedan invalidos.
+		// Reabrimos el MP3 y reseteamos la posicion del decodificador ME.
+		fclose(sMusFile);
+		sMusFile = NULL;
+		sMusFilePos = -1;
+
+		FILE* aReopened = fopen(sMusFilePath, "rb");
+		if (aReopened != NULL)
+		{
+			sMusFile = aReopened;
+			bool aOk = false;
+			if (sMp3Handle >= 0 && sceMp3ResetPlayPosition(sMp3Handle) >= 0)
+			{
+				Mp3FeedStream();
+				aOk = true;
+			}
+			if (!aOk)
+			{
+				// Si el Media Engine perdio estado durante Sleep, re-inicializar handle.
+				if (sMp3Handle >= 0)
+				{
+					sceMp3ReleaseMp3Handle(sMp3Handle);
+					sMp3Handle = -1;
+				}
+				unsigned char aHdr[10];
+				int aStart = 0;
+				fseek(sMusFile, 0, SEEK_SET);
+				if (fread(aHdr, 1, sizeof(aHdr), sMusFile) == sizeof(aHdr))
+					aStart = FindMp3StreamStart(aHdr, sMusDataSize);
+				sMusFilePos = -1;
+				SceMp3InitArg aArg;
+				memset(&aArg, 0, sizeof(aArg));
+				aArg.mp3StreamStart = aStart;
+				aArg.mp3StreamEnd = sMusDataSize;
+				aArg.mp3Buf = sMp3InBuf;
+				aArg.mp3BufSize = sizeof(sMp3InBuf);
+				aArg.pcmBuf = sMp3PcmBuf;
+				aArg.pcmBufSize = sizeof(sMp3PcmBuf);
+				SceInt32 aHandle = sceMp3ReserveMp3Handle(&aArg);
+				if (aHandle >= 0)
+				{
+					sMp3Handle = aHandle;
+					Mp3FeedStream();
+					if (sceMp3Init(aHandle) >= 0)
+					{
+						sceMp3SetLoopNum(aHandle, sMusLoop ? -1 : 0);
+						aOk = true;
+					}
+					else
+					{
+						sceMp3ReleaseMp3Handle(aHandle);
+						sMp3Handle = -1;
+					}
+				}
+			}
+			if (!aOk)
+			{
+				sMusPlaying = 0;
+				sMusIsMp3 = false;
+				sMusRing = NULL;
+			}
+			sMusRingFrames = 0;
+			sMusPosInt = 0;
+			sMusPosFrac = 0;
+		}
+		else
+		{
+			// Si la Memory Stick no pudo reabrir el archivo, detener sin colgar.
+			sMusPlaying = 0;
+			if (sMp3Handle >= 0)
+			{
+				sceMp3ReleaseMp3Handle(sMp3Handle);
+				sMp3Handle = -1;
+			}
+			sMusIsMp3 = false;
+			sMusRing = NULL;
+			sMusRingFrames = 0;
+		}
+	}
+	AudioUnlock();
+	sAudioSuspended = 0;
+}
+
+void PspSoundShutdownHardware()
+{
+	PspMusicStop();
+	if (sMp3CodecReady)
+	{
+		sceMp3TermResource();
+		sMp3CodecReady = false;
+	}
+	if (sMp3CodecInitAttempted)
+	{
+		sceUtilityUnloadModule(PSP_MODULE_AV_MP3);
+		sceUtilityUnloadModule(PSP_MODULE_AV_AVCODEC);
+		sMp3CodecInitAttempted = false;
+	}
 }
 
 void PspMusicSetPaused(bool thePaused)

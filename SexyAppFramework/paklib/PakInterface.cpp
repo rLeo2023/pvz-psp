@@ -79,14 +79,39 @@ static void PspPakHandleUnlock()
 		sceKernelSignalSema(sPspPakHandleSema, 1);
 }
 
+static std::map<PakCollection*, FILE*> sPspPakHandles;
+
 // Call with the semaphore held: it guards the map as well as the handle.
 static FILE* PspGetSharedPakHandle(PakCollection* theCollection, const char* thePath)
 {
-	static std::map<PakCollection*, FILE*> sPakHandles;
-	FILE*& aFP = sPakHandles[theCollection];
+	FILE*& aFP = sPspPakHandles[theCollection];
 	if (aFP == NULL)
 		aFP = fcaseopen(thePath, "rb");
 	return aFP;
+}
+
+static void PspDropSharedPakHandleLocked(PakCollection* theCollection)
+{
+	std::map<PakCollection*, FILE*>::iterator it = sPspPakHandles.find(theCollection);
+	if (it != sPspPakHandles.end())
+	{
+		if (it->second != NULL)
+			fclose(it->second);
+		sPspPakHandles.erase(it);
+	}
+}
+
+void PspPakResetSharedHandles()
+{
+	PspPakHandleLock();
+	for (std::map<PakCollection*, FILE*>::iterator it = sPspPakHandles.begin();
+	     it != sPspPakHandles.end(); ++it)
+	{
+		if (it->second != NULL)
+			fclose(it->second);
+	}
+	sPspPakHandles.clear();
+	PspPakHandleUnlock();
 }
 
 // ---------------------------------------------------------------------------
@@ -770,6 +795,18 @@ PFILE* PakInterface::FOpen(const char* theFileName, const char* anAccess)
 					{
 						fseek(f, anItr->second.mStartPos, SEEK_SET);
 						aRead = fread(aBuffer, 1, (size_t)aSize, f);
+					}
+					// Si el descriptor de ms0: quedo invalido tras Sleep/Resume, reabrir una vez.
+					if (aRead != (size_t)aSize)
+					{
+						PspDropSharedPakHandleLocked(anItr->second.mCollection);
+						f = PspGetSharedPakHandle(anItr->second.mCollection,
+							anItr->second.mCollection->mPakPath.c_str());
+						if (f != NULL)
+						{
+							fseek(f, anItr->second.mStartPos, SEEK_SET);
+							aRead = fread(aBuffer, 1, (size_t)aSize, f);
+						}
 					}
 					PspPakHandleUnlock();
 					if (aRead == (size_t)aSize)

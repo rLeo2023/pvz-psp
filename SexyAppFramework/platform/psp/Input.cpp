@@ -197,12 +197,6 @@ static float Axis(unsigned char value, float deadZone)
 	return aValue * fabsf(aValue);
 }
 
-struct PspUiTarget
-{
-	int x, y, w, h;
-	int cx, cy;
-};
-
 static void CollectUiTargets(WidgetContainer* container, int offX, int offY,
 	int screenW, int screenH, PspUiTarget* outTargets, int& outCount, int maxTargets)
 {
@@ -255,7 +249,7 @@ static bool SnapCursorToWidget(SexyAppBase* app, int dirX, int dirY)
 		return false;
 
 	WidgetManager* aManager = app->mWidgetManager;
-	PspUiTarget aTargets[64];
+	PspUiTarget aTargets[96];
 	int aCount = 0;
 
 	if (aManager->mBaseModalWidget != NULL)
@@ -276,7 +270,7 @@ static bool SnapCursorToWidget(SexyAppBase* app, int dirX, int dirY)
 				 dynamic_cast<Checkbox*>(w) != NULL ||
 				 dynamic_cast<Slider*>(w) != NULL))
 			{
-				if (aCount < 64)
+				if (aCount < 96)
 				{
 					aTargets[aCount].x = absX;
 					aTargets[aCount].y = absY;
@@ -287,12 +281,13 @@ static bool SnapCursorToWidget(SexyAppBase* app, int dirX, int dirY)
 					++aCount;
 				}
 			}
-			CollectUiTargets(w, absX, absY, app->mWidth, app->mHeight, aTargets, aCount, 64);
+			CollectUiTargets(w, absX, absY, app->mWidth, app->mHeight, aTargets, aCount, 96);
 		}
 	}
 	else
 	{
-		CollectUiTargets(aManager, 0, 0, app->mWidth, app->mHeight, aTargets, aCount, 64);
+		CollectUiTargets(aManager, 0, 0, app->mWidth, app->mHeight, aTargets, aCount, 96);
+		PspCollectExtraUiTargets(aTargets, aCount, 96);
 	}
 
 	if (aCount == 0)
@@ -400,12 +395,55 @@ static void ProcessPadInput(SexyAppBase* app, const SceCtrlData& pad)
 
 	if (!aBoardMode)
 	{
-		const int aDirX = ((pressed & PSP_CTRL_RIGHT) != 0) - ((pressed & PSP_CTRL_LEFT) != 0);
-		const int aDirY = ((pressed & PSP_CTRL_DOWN) != 0) - ((pressed & PSP_CTRL_UP) != 0);
-		if (aDirX != 0 || aDirY != 0)
+		static unsigned int sMenuRepeatDir = 0;
+		static uint32_t sMenuNextRepeatUs = 0;
+		const unsigned int aDpadMask = PSP_CTRL_UP | PSP_CTRL_DOWN | PSP_CTRL_LEFT | PSP_CTRL_RIGHT;
+		const unsigned int aHeldDir = held & aDpadMask;
+		const unsigned int aPressedDir = pressed & aDpadMask;
+		const uint32_t aNowUs = sceKernelGetSystemTimeLow();
+
+		int aStepX = 0, aStepY = 0;
+		if (aPressedDir != 0)
 		{
-			if (!SnapCursorToWidget(app, aDirX, aDirY))
-				MoveCursor(app, (float)aDirX * step * 3.0f, (float)aDirY * step * 3.0f);
+			aStepX = ((aPressedDir & PSP_CTRL_RIGHT) != 0) - ((aPressedDir & PSP_CTRL_LEFT) != 0);
+			aStepY = ((aPressedDir & PSP_CTRL_DOWN) != 0) - ((aPressedDir & PSP_CTRL_UP) != 0);
+			sMenuRepeatDir = aHeldDir;
+			sMenuNextRepeatUs = aNowUs + 220000u; // 220 ms delay inicial
+		}
+		else if (aHeldDir != 0 && aHeldDir == sMenuRepeatDir &&
+		         (int32_t)(aNowUs - sMenuNextRepeatUs) >= 0)
+		{
+			aStepX = ((aHeldDir & PSP_CTRL_RIGHT) != 0) - ((aHeldDir & PSP_CTRL_LEFT) != 0);
+			aStepY = ((aHeldDir & PSP_CTRL_DOWN) != 0) - ((aHeldDir & PSP_CTRL_UP) != 0);
+			sMenuNextRepeatUs = aNowUs + 85000u; // 85 ms repeticion rapida
+		}
+		else if (aHeldDir == 0)
+		{
+			sMenuRepeatDir = 0;
+		}
+
+		if (aStepX != 0 || aStepY != 0)
+		{
+			if (!SnapCursorToWidget(app, aStepX, aStepY))
+				MoveCursor(app, (float)aStepX * step * 2.0f, (float)aStepY * step * 2.0f);
+		}
+		else if (aHeldDir != 0)
+		{
+			// Si la pantalla no tiene botones ni objetivos, permitir arrastre continuo suave.
+			PspUiTarget aProbe[1];
+			int aProbeCount = 0;
+			if (app->mWidgetManager->mBaseModalWidget == NULL)
+			{
+				CollectUiTargets(app->mWidgetManager, 0, 0, app->mWidth, app->mHeight, aProbe, aProbeCount, 1);
+				if (aProbeCount == 0)
+					PspCollectExtraUiTargets(aProbe, aProbeCount, 1);
+				if (aProbeCount == 0)
+				{
+					const int hx = ((aHeldDir & PSP_CTRL_RIGHT) != 0) - ((aHeldDir & PSP_CTRL_LEFT) != 0);
+					const int hy = ((aHeldDir & PSP_CTRL_DOWN) != 0) - ((aHeldDir & PSP_CTRL_UP) != 0);
+					MoveCursor(app, (float)hx * step, (float)hy * step);
+				}
+			}
 		}
 	}
 
